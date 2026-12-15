@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-HK">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -146,11 +146,25 @@ body::after { width: 350px; height: 350px; background: var(--mint); bottom: -50p
   display: flex;
   gap: 12px;
 }
-.form-group.register-only {
+@media (max-width: 480px) {
+  .form-row { flex-direction: column; }
+}
+.setup-lead {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.6;
+  margin-bottom: 18px;
+}
+.form-group.register-only,
+.register-note {
   display: none;
 }
 .auth-card.mode-register .form-group.register-only {
   display: flex;
+}
+.auth-card.mode-register .register-note {
+  display: block;
 }
 
 label {
@@ -213,6 +227,10 @@ select {
 .submit-btn:active {
   transform: translate(1px, 1px);
   box-shadow: 3px 3px 0 var(--dark);
+}
+.submit-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 /* ── DISCORD/GOOGLE DIVIDER ── */
@@ -306,16 +324,9 @@ select {
         <input type="text" id="userName" placeholder="請輸入你的真實姓名或稱呼">
       </div>
 
-      <!-- 🏫 身分選擇 (註冊專用) -->
-      <div class="form-group register-only">
-        <label for="userRole">🏫 您的身分</label>
-        <select id="userRole" onchange="handleRoleChange()">
-          <option value="student" selected>同學 Student</option>
-          <option value="teacher">老師 Teacher</option>
-        </select>
-      </div>
+      <p class="setup-lead register-note" style="margin-top: -6px;">同學登記。老師帳號由 Miss Ho 建立，請直接登入。</p>
 
-      <!-- 📅 年級與班別區塊 (註冊 + 學生專用並排顯示) -->
+      <!-- 📅 年級與班別區塊 (註冊專用) -->
       <div class="form-row register-only" id="studentMetaFields" style="display: none; margin-bottom: 22px;">
         <div class="form-group" style="flex: 1; margin-bottom: 0;">
           <label for="userGrade">📅 年級 Grade</label>
@@ -353,6 +364,7 @@ select {
 
     </form>
 
+    <div id="authExtras">
     <!-- ── 分隔線 ── -->
     <div class="divider"><span>或使用第三方快速通道</span></div>
 
@@ -370,6 +382,36 @@ select {
     <!-- 切換提示 -->
     <div class="switch-text" id="switchText">
       還沒有帳號嗎？ <span onclick="switchMode('register')">立即註冊登記</span>
+    </div>
+    </div>
+
+    <!-- 第一次 Google 登入先填班別 -->
+    <div id="googleClassSetup" hidden>
+      <p class="setup-lead">第一次用 Google 登入。請填好姓名和班別，老師才對得到你。</p>
+      <div class="form-group">
+        <label for="googleName">👤 姓名 / 暱稱</label>
+        <input type="text" id="googleName" placeholder="請輸入你的真實姓名或稱呼">
+      </div>
+      <div class="form-row" style="margin-bottom: 22px;">
+        <div class="form-group" style="flex: 1; margin-bottom: 0;">
+          <label for="googleGrade">📅 年級 Grade</label>
+          <select id="googleGrade">
+            <option value="F1" selected>中一 (F.1)</option>
+            <option value="F2">中二 (F.2)</option>
+            <option value="F3">中三 (F.3)</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex: 1; margin-bottom: 0;">
+          <label for="googleClass">🏫 班別 Class</label>
+          <select id="googleClass">
+            <option value="A" selected>A 班</option>
+            <option value="B">B 班</option>
+            <option value="C">C 班</option>
+            <option value="D">D 班</option>
+          </select>
+        </div>
+      </div>
+      <button type="button" class="submit-btn" id="googleSaveBtn" onclick="saveGoogleProfile()">完成登記 🎉</button>
     </div>
   </div>
 </div>
@@ -397,17 +439,10 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 let currentMode = 'login';
+let pendingGoogleUser = null;
 
-// 監聽身分下拉選單的改變
-window.handleRoleChange = function() {
-  const metaFields = document.getElementById('studentMetaFields');
-  const roleSelect = document.getElementById('userRole');
-  
-  if (currentMode === 'register' && roleSelect.value === 'student') {
-    metaFields.style.display = 'flex';
-  } else {
-    metaFields.style.display = 'none';
-  }
+function showStudentFields(show) {
+  document.getElementById('studentMetaFields').style.display = show ? 'flex' : 'none';
 }
 
 // 切換 登入/註冊 介面邏輯
@@ -428,7 +463,7 @@ window.switchMode = function(mode) {
     submitBtn.style.background = 'var(--coral)';
     switchText.innerHTML = '已經有帳號了？ <span onclick="switchMode(\'login\')">返回登入</span>';
     nameInput.setAttribute('required', 'required');
-    window.handleRoleChange();
+    showStudentFields(true);
   } else {
     card.classList.remove('mode-register');
     tabLogin.classList.add('active');
@@ -437,8 +472,49 @@ window.switchMode = function(mode) {
     submitBtn.style.background = 'var(--purple)';
     switchText.innerHTML = '還沒有帳號嗎？ <span onclick="switchMode(\'register\')">立即註冊登記</span>';
     nameInput.removeAttribute('required');
-    document.getElementById('studentMetaFields').style.display = 'none';
+    showStudentFields(false);
   }
+}
+
+function showGoogleClassSetup(user) {
+  pendingGoogleUser = user;
+  document.querySelector('.auth-tabs').style.display = 'none';
+  document.getElementById('authForm').style.display = 'none';
+  document.getElementById('authExtras').style.display = 'none';
+  document.getElementById('googleClassSetup').hidden = false;
+  document.getElementById('googleName').value = user.displayName || '';
+}
+
+window.saveGoogleProfile = function() {
+  const user = pendingGoogleUser;
+  const name = document.getElementById('googleName').value.trim();
+  const grade = document.getElementById('googleGrade').value;
+  const className = document.getElementById('googleClass').value;
+  const saveBtn = document.getElementById('googleSaveBtn');
+
+  if (!user) return;
+  if (!name) {
+    alert('請輸入姓名。');
+    return;
+  }
+
+  saveBtn.disabled = true;
+  setDoc(doc(db, 'users', user.uid), {
+    name: name,
+    email: user.email,
+    role: 'student',
+    grade: grade,
+    class: className,
+    createdAt: serverTimestamp()
+  })
+  .then(() => {
+    alert('登記成功！已為你自動登入。');
+    window.location.href = 'quiz.html';
+  })
+  .catch((firestoreError) => {
+    saveBtn.disabled = false;
+    alert('Google 帳號已登入，但資料庫設定失敗：' + firestoreError.message);
+  });
 }
 
 // 🌐 處理 Google 快速彈出視窗登入
@@ -461,20 +537,7 @@ window.handleGoogleAuth = function() {
             window.location.href = 'quiz.html';
           }
         } else {
-          // 如果是第一次用 Google 登入的新用戶，自動建立為學生資料，預設中一 A 班
-          const defaultName = user.displayName || "Google 同學";
-          setDoc(doc(db, 'users', uid), {
-            name: defaultName,
-            email: user.email,
-            role: 'student',
-            grade: 'F1',
-            class: 'A',
-            createdAt: serverTimestamp()
-          })
-          .then(() => {
-            alert(`首次登入成功！已為您自動登記為 中一 A 班同學：${defaultName}。\n若需要修正年級班別，請聯絡老師進行後台修改。`);
-            window.location.href = 'quiz.html';
-          });
+          showGoogleClassSetup(user);
         }
       });
     })
@@ -509,10 +572,14 @@ window.handleAuth = function(e) {
       })
       .catch((error) => { alert('登入失敗：' + error.message); });
   } else {
-    const name = document.getElementById('userName').value;
-    const role = document.getElementById('userRole').value;
-    const grade = role === 'student' ? document.getElementById('userGrade').value : 'N/A';
-    const className = role === 'student' ? document.getElementById('userClass').value : 'N/A';
+    const name = document.getElementById('userName').value.trim();
+    const grade = document.getElementById('userGrade').value;
+    const className = document.getElementById('userClass').value;
+
+    if (!name) {
+      alert('請輸入姓名。');
+      return;
+    }
     
     createUserWithEmailAndPassword(auth, email, password)
       .then((userCredential) => {
@@ -520,18 +587,14 @@ window.handleAuth = function(e) {
         setDoc(doc(db, 'users', uid), {
           name: name,
           email: email,
-          role: role,
+          role: 'student',
           grade: grade,
           class: className,
           createdAt: serverTimestamp()
         })
         .then(() => {
-          alert('註冊登記成功！已為您自動登入。');
-          if (role === 'teacher') {
-            window.location.href = 'teacher.html';
-          } else {
-            window.location.href = 'quiz.html';
-          }
+          alert('註冊登記成功！已為你自動登入。');
+          window.location.href = 'quiz.html';
         })
         .catch((firestoreError) => { alert('帳號已建立，但資料庫設定失敗：' + firestoreError.message); });
       })

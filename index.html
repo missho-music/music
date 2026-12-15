@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-HK">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -361,11 +361,15 @@ footer span { color: var(--coral); }
 /* ── RESPONSIVE ── */
 @media (max-width: 600px) {
   .hero { padding: 36px 12px 28px; }
-  .cards { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cards { grid-template-columns: 1fr; gap: 14px; }
   .auth-bar { justify-content: center; }
 }
-@media (max-width: 400px) {
-  .cards { grid-template-columns: 1fr; }
+@media (prefers-reduced-motion: reduce) {
+  .note-bg { display: none; }
+  .hero-logo,
+  .hero-title,
+  .hero-welcome,
+  .section { animation: none; }
 }
 </style>
 </head>
@@ -412,7 +416,7 @@ footer span { color: var(--coral); }
         <div class="card-arrow">→</div>
       </a>
 
-      <a class="card music-card" href="https://missho-music.github.io/music/sound-explorer.html" target="_blank">
+      <a class="card music-card" href="https://missho-music.github.io/music/sound-explorer.html">
         <div class="card-emoji">🔔</div>
         <div class="card-title">聲音探索器</div>
         <div class="card-desc">AI 肢體偵測的互動音樂工具，揮動雙手即可指揮音高 (Pitch) 與調變 (Modulation) 的奇妙變化</div>
@@ -420,7 +424,15 @@ footer span { color: var(--coral); }
         <div class="card-arrow">→</div>
       </a>
 
-      <a class="card music-card" href="https://missho-music.github.io/music/music-keyboard.html" target="_blank">
+      <a class="card music-card" href="https://missho-music.github.io/music/bellcreater.html">
+        <div class="card-emoji">🏫</div>
+        <div class="card-title">學校鐘聲</div>
+        <div class="card-desc">揮動雙手奏出學校鐘聲 E · C · D · G，練習旋律的次序和音高。</div>
+        <div class="card-tag music-tag">🎵 旋律練習</div>
+        <div class="card-arrow">→</div>
+      </a>
+
+      <a class="card music-card" href="https://missho-music.github.io/music/music-keyboard.html">
         <div class="card-emoji">🎹</div>
         <div class="card-title">虛擬鋼琴</div>
         <div class="card-desc">用電腦鍵盤彈奏鋼琴，練習基本音階和旋律。</div>
@@ -428,7 +440,7 @@ footer span { color: var(--coral); }
         <div class="card-arrow">→</div>
       </a>
 
-      <a class="card music-card" href="https://missho-music.github.io/music/music_diary.html" target="_blank">
+      <a class="card music-card" href="https://missho-music.github.io/music/music_diary.html">
         <div class="card-emoji">📖</div>
         <div class="card-title">音樂隨筆日記</div>
         <div class="card-desc">用指尖和文字，紀錄每一首觸動心弦的旋律與音樂心情。</div>
@@ -436,7 +448,7 @@ footer span { color: var(--coral); }
         <div class="card-arrow">→</div>
       </a>
 
-      <a class="card music-card" href="https://missho-music.github.io/rhythmgame/" target="_blank">
+      <a class="card music-card" href="https://missho-music.github.io/rhythmgame/" target="_blank" rel="noopener noreferrer">
         <div class="card-emoji">🥁</div>
         <div class="card-title">太鼓節奏實驗室</div>
         <div class="card-desc">跟著動畫音符和五線譜打鼓數拍，由基礎拍子練到切分音，挑戰兩章 24 關。</div>
@@ -455,7 +467,7 @@ footer span { color: var(--coral); }
     </div> <!-- 💡 這裡要先關閉 section-header -->
     
     <div class="cards"> <!-- 💡 這裡必須要有 cards 容器，卡片才會並排 -->
-      <a class="card comp-card" href="https://scratch.mit.edu/" target="_blank">
+      <a class="card comp-card" href="https://scratch.mit.edu/" target="_blank" rel="noopener noreferrer">
         <div class="card-emoji">🧩</div>
         <div class="card-title">Scratch 積木編程</div>
         <div class="card-desc">學習基本程式邏輯，用積木砌出你的第一個互動故事。</div>
@@ -497,8 +509,10 @@ function createNote() {
   }, 11000);
 }
 
-// 每 450 毫秒產生一個輕飄飄的音符
-setInterval(createNote, 450);
+// 每 450 毫秒產生一個輕飄飄的音符。系統要求減少動效時就不要產生。
+if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  setInterval(createNote, 450);
+}
 </script>
 </body>
 </html>
