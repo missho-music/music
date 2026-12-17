@@ -160,10 +160,22 @@ body::after { width: 350px; height: 350px; background: var(--mint); bottom: -50p
 .register-note {
   display: none;
 }
-.auth-card.mode-register .form-group.register-only {
+.auth-card.mode-register .form-group.register-only,
+.auth-card.mode-teacher .form-group.register-only {
   display: flex;
 }
 .auth-card.mode-register .register-note {
+  display: block;
+}
+.form-group.teacher-only,
+.teacher-note {
+  display: none;
+}
+.auth-card.mode-teacher .form-group.teacher-only,
+.auth-card.mode-teacher .teacher-note {
+  display: flex;
+}
+.auth-card.mode-teacher .teacher-note {
   display: block;
 }
 
@@ -324,7 +336,8 @@ select {
         <input type="text" id="userName" placeholder="請輸入你的真實姓名或稱呼">
       </div>
 
-      <p class="setup-lead register-note" style="margin-top: -6px;">同學登記。老師帳號由 Miss Ho 建立，請直接登入。</p>
+      <p class="setup-lead register-note" style="margin-top: -6px;">同學登記。老師請用頁面下方的「老師登記」。</p>
+      <p class="setup-lead teacher-note" style="margin-top: -6px;">請輸入老師碼。碼正確才會建立老師帳號。</p>
 
       <!-- 📅 年級與班別區塊 (註冊專用) -->
       <div class="form-row register-only" id="studentMetaFields" style="display: none; margin-bottom: 22px;">
@@ -359,6 +372,11 @@ select {
         <input type="password" id="userPassword" placeholder="請輸入密碼（至少 6 位數）" required>
       </div>
 
+      <div class="form-group teacher-only">
+        <label for="teacherCode">🔐 老師碼</label>
+        <input type="password" id="teacherCode" autocomplete="off" spellcheck="false" placeholder="請輸入老師碼">
+      </div>
+
       <!-- 送出按鈕 -->
       <button type="submit" class="submit-btn" id="submitBtn">登入 Lab 🚀</button>
 
@@ -383,16 +401,17 @@ select {
     <div class="switch-text" id="switchText">
       還沒有帳號嗎？ <span onclick="switchMode('register')">立即註冊登記</span>
     </div>
+    <p class="switch-text" id="teacherEntry"><span onclick="switchMode('teacher')">老師登記</span></p>
     </div>
 
     <!-- 第一次 Google 登入先填班別 -->
     <div id="googleClassSetup" hidden>
-      <p class="setup-lead">第一次用 Google 登入。請填好姓名和班別，老師才對得到你。</p>
+      <p class="setup-lead" id="googleSetupLead">第一次用 Google 登入。同學請填好姓名和班別。老師請按「我是老師」。</p>
       <div class="form-group">
         <label for="googleName">👤 姓名 / 暱稱</label>
         <input type="text" id="googleName" placeholder="請輸入你的真實姓名或稱呼">
       </div>
-      <div class="form-row" style="margin-bottom: 22px;">
+      <div class="form-row" id="googleClassRow" style="margin-bottom: 22px;">
         <div class="form-group" style="flex: 1; margin-bottom: 0;">
           <label for="googleGrade">📅 年級 Grade</label>
           <select id="googleGrade">
@@ -410,6 +429,11 @@ select {
             <option value="D">D 班</option>
           </select>
         </div>
+      </div>
+      <p class="switch-text"><span onclick="toggleGoogleTeacher()">我是老師，用老師碼登記</span></p>
+      <div class="form-group" id="googleTeacherCodeWrap" hidden>
+        <label for="googleTeacherCode">🔐 老師碼</label>
+        <input type="password" id="googleTeacherCode" autocomplete="off" spellcheck="false" placeholder="請輸入老師碼">
       </div>
       <button type="button" class="submit-btn" id="googleSaveBtn" onclick="saveGoogleProfile()">完成登記 🎉</button>
     </div>
@@ -440,12 +464,22 @@ const db = getFirestore(app);
 
 let currentMode = 'login';
 let pendingGoogleUser = null;
+const TEACHER_CODE_HASH = 'ae04e0591599ddfb1cccff7b154b0d6431bdba42859d3eba9559309ef336c431';
 
 function showStudentFields(show) {
   document.getElementById('studentMetaFields').style.display = show ? 'flex' : 'none';
 }
 
-// 切換 登入/註冊 介面邏輯
+async function teacherCodeMatches(entered) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(entered.trim()));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex.length !== TEACHER_CODE_HASH.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ TEACHER_CODE_HASH.charCodeAt(i);
+  return diff === 0;
+}
+
+// 切換 登入/註冊/老師登記
 window.switchMode = function(mode) {
   currentMode = mode;
   const card = document.getElementById('authCard');
@@ -454,26 +488,49 @@ window.switchMode = function(mode) {
   const submitBtn = document.getElementById('submitBtn');
   const switchText = document.getElementById('switchText');
   const nameInput = document.getElementById('userName');
+  const teacherEntry = document.getElementById('teacherEntry');
+
+  card.classList.remove('mode-register', 'mode-teacher');
+  tabLogin.classList.remove('active');
+  tabRegister.classList.remove('active');
+  teacherEntry.style.display = mode === 'teacher' ? 'none' : 'block';
 
   if (mode === 'register') {
     card.classList.add('mode-register');
-    tabLogin.classList.remove('active');
     tabRegister.classList.add('active');
     submitBtn.innerText = '完成登記並註冊 🎉';
     submitBtn.style.background = 'var(--coral)';
     switchText.innerHTML = '已經有帳號了？ <span onclick="switchMode(\'login\')">返回登入</span>';
     nameInput.setAttribute('required', 'required');
     showStudentFields(true);
+  } else if (mode === 'teacher') {
+    card.classList.add('mode-teacher');
+    submitBtn.innerText = '完成老師登記';
+    submitBtn.style.background = 'var(--purple)';
+    switchText.innerHTML = '<span onclick="switchMode(\'register\')">返回學生註冊</span> · <span onclick="switchMode(\'login\')">返回登入</span>';
+    nameInput.setAttribute('required', 'required');
+    showStudentFields(false);
   } else {
-    card.classList.remove('mode-register');
     tabLogin.classList.add('active');
-    tabRegister.classList.remove('active');
     submitBtn.innerText = '登入 Lab 🚀';
     submitBtn.style.background = 'var(--purple)';
     switchText.innerHTML = '還沒有帳號嗎？ <span onclick="switchMode(\'register\')">立即註冊登記</span>';
     nameInput.removeAttribute('required');
     showStudentFields(false);
   }
+}
+
+window.toggleGoogleTeacher = function() {
+  const wrap = document.getElementById('googleTeacherCodeWrap');
+  const classRow = document.getElementById('googleClassRow');
+  const openTeacher = wrap.hidden;
+  wrap.hidden = !openTeacher;
+  classRow.style.display = openTeacher ? 'none' : 'flex';
+  document.getElementById('googleSaveBtn').innerText = openTeacher ? '完成老師登記' : '完成登記 🎉';
+  document.getElementById('googleSetupLead').innerText = openTeacher
+    ? '請輸入老師碼。碼正確才會建立老師帳號。'
+    : '第一次用 Google 登入。同學請填好姓名和班別。老師請按「我是老師」。';
+  if (!openTeacher) document.getElementById('googleTeacherCode').value = '';
 }
 
 function showGoogleClassSetup(user) {
@@ -498,22 +555,41 @@ window.saveGoogleProfile = function() {
     return;
   }
 
-  saveBtn.disabled = true;
-  setDoc(doc(db, 'users', user.uid), {
-    name: name,
-    email: user.email,
-    role: 'student',
-    grade: grade,
-    class: className,
-    createdAt: serverTimestamp()
-  })
-  .then(() => {
-    alert('登記成功！已為你自動登入。');
-    window.location.href = 'quiz.html';
-  })
-  .catch((firestoreError) => {
-    saveBtn.disabled = false;
-    alert('Google 帳號已登入，但資料庫設定失敗：' + firestoreError.message);
+  const asTeacher = !document.getElementById('googleTeacherCodeWrap').hidden;
+  const code = document.getElementById('googleTeacherCode').value;
+
+  const writeProfile = (role) => {
+    saveBtn.disabled = true;
+    const isTeacher = role === 'teacher';
+    setDoc(doc(db, 'users', user.uid), {
+      name: name,
+      email: user.email,
+      role: role,
+      grade: isTeacher ? 'N/A' : grade,
+      class: isTeacher ? 'N/A' : className,
+      createdAt: serverTimestamp()
+    })
+    .then(() => {
+      alert(isTeacher ? '老師登記成功！' : '登記成功！已為你自動登入。');
+      window.location.href = isTeacher ? 'teacher.html' : 'quiz.html';
+    })
+    .catch((firestoreError) => {
+      saveBtn.disabled = false;
+      alert('Google 帳號已登入，但資料庫設定失敗：' + firestoreError.message);
+    });
+  };
+
+  if (!asTeacher) {
+    writeProfile('student');
+    return;
+  }
+
+  teacherCodeMatches(code).then((ok) => {
+    if (!ok) {
+      alert('老師碼不正確。');
+      return;
+    }
+    writeProfile('teacher');
   });
 }
 
@@ -573,32 +649,48 @@ window.handleAuth = function(e) {
       .catch((error) => { alert('登入失敗：' + error.message); });
   } else {
     const name = document.getElementById('userName').value.trim();
-    const grade = document.getElementById('userGrade').value;
-    const className = document.getElementById('userClass').value;
+    const isTeacher = currentMode === 'teacher';
+    const grade = isTeacher ? 'N/A' : document.getElementById('userGrade').value;
+    const className = isTeacher ? 'N/A' : document.getElementById('userClass').value;
 
     if (!name) {
       alert('請輸入姓名。');
       return;
     }
-    
-    createUserWithEmailAndPassword(auth, email, password)
-      .then((userCredential) => {
-        const uid = userCredential.user.uid;
-        setDoc(doc(db, 'users', uid), {
-          name: name,
-          email: email,
-          role: 'student',
-          grade: grade,
-          class: className,
-          createdAt: serverTimestamp()
+
+    const createAccount = () => {
+      createUserWithEmailAndPassword(auth, email, password)
+        .then((userCredential) => {
+          const uid = userCredential.user.uid;
+          setDoc(doc(db, 'users', uid), {
+            name: name,
+            email: email,
+            role: isTeacher ? 'teacher' : 'student',
+            grade: grade,
+            class: className,
+            createdAt: serverTimestamp()
+          })
+          .then(() => {
+            alert(isTeacher ? '老師登記成功！' : '註冊登記成功！已為你自動登入。');
+            window.location.href = isTeacher ? 'teacher.html' : 'quiz.html';
+          })
+          .catch((firestoreError) => { alert('帳號已建立，但資料庫設定失敗：' + firestoreError.message); });
         })
-        .then(() => {
-          alert('註冊登記成功！已為你自動登入。');
-          window.location.href = 'quiz.html';
-        })
-        .catch((firestoreError) => { alert('帳號已建立，但資料庫設定失敗：' + firestoreError.message); });
-      })
-      .catch((error) => { alert('註冊失敗：' + error.message); });
+        .catch((error) => { alert('註冊失敗：' + error.message); });
+    };
+
+    if (!isTeacher) {
+      createAccount();
+      return;
+    }
+
+    teacherCodeMatches(document.getElementById('teacherCode').value).then((ok) => {
+      if (!ok) {
+        alert('老師碼不正確。');
+        return;
+      }
+      createAccount();
+    });
   }
 }
 </script>
